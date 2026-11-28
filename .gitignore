@@ -1,0 +1,102 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+src/generated
+prisma/migrations
+prisma/dev.db
+
+# production
+/build
+
+prisma/migrations
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.images.example
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+/src/generated/prisma
+
+# IMP-002: migration incremental necessária para unicidade do código de laboratório.
+!prisma/migrations/
+prisma/migrations/*
+!prisma/migrations/20260907120000_unique_laboratory_access_code/
+!prisma/migrations/20260907120000_unique_laboratory_access_code/migration.sql
+
+# IMP-003: migration de roles contextuais e area-ponto.
+!prisma/migrations/20260914000100_area_registration_and_membership_roles/
+!prisma/migrations/20260914000100_area_registration_and_membership_roles/migration.sql
+
+# IMP-004: migration aditiva de metadados gerais da coleta.
+!prisma/migrations/20260915000100_collection_registration_metadata/
+!prisma/migrations/20260915000100_collection_registration_metadata/migration.sql
+
+# Browser test output can contain runtime data.
+/test-results/
+/playwright-report/
+
+# IMP-005: versioned environmental measurement set.
+!prisma/migrations/20260917000100_environmental_measurement_set/
+!prisma/migrations/20260917000100_environmental_measurement_set/migration.sql
+
+# IMP-006: versioned experimental IHFR diagnosis.
+!prisma/migrations/20260920000100_ihfr_experimental_diagnosis/
+!prisma/migrations/20260920000100_ihfr_experimental_diagnosis/migration.sql
+!prisma/migrations/20260926000100_ihfr_lifecycle_reference_integrity/
+!prisma/migrations/20260926000100_ihfr_lifecycle_reference_integrity/migration.sql
+
+# IMP-009: additive account revision and functional administration audit.
+!prisma/migrations/20260919000100_user_administration/
+!prisma/migrations/20260919000100_user_administration/migration.sql
+!prisma/migrations/20260920000100_remove_legacy_is_admin/
+!prisma/migrations/20260920000100_remove_legacy_is_admin/migration.sql
+
+# Mail foundation: additive migration and synthetic configuration example.
+!prisma/migrations/20261004000100_mail_foundation/
+!prisma/migrations/20261004000100_mail_foundation/migration.sql
+!.env.mail.example
+/.mail-validation/
+/.accounts-validation/
+!.env.accounts.example
+!prisma/migrations/20261004000200_account_verification_recovery/
+!prisma/migrations/20261004000200_account_verification_recovery/migration.sql
+!prisma/migrations/20261004000300_account_rate_limit_actions/
+!prisma/migrations/20261004000300_account_rate_limit_actions/migration.sql
+!prisma/migrations/20261005000100_account_deletion_mail_ownership/
+!prisma/migrations/20261005000100_account_deletion_mail_ownership/migration.sql
+!prisma/migrations/20261010000100_environmental_drafts/
+!prisma/migrations/20261010000100_environmental_drafts/migration.sql
+!prisma/migrations/20261010000200_area_covers/
+!prisma/migrations/20261010000200_area_covers/migration.sql

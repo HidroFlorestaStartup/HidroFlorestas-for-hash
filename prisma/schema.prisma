@@ -1,0 +1,647 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+model User {
+  id        String     @id @default(uuid())
+  email     String     @unique
+  firstName String
+  lastName  String
+  password  String
+  role      UserRole   @default(USER)
+  image     String     @default("")
+  status    UserStatus @default(PENDING)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  revision  Int        @default(0)
+  emailVerifiedAt DateTime? @db.Timestamptz(3)
+  credentialVersion Int @default(0)
+  emailCanonical String? @unique
+  verificationRequired Boolean @default(true)
+
+  laboratoryRooms                  LaboratoryRoom[]
+  researchersLinked                ResearchersLinked[]
+  collectionAreas                  CollectionArea[]
+  collectionData                   CollectionData[]
+  environmentalMeasurementSets     EnvironmentalMeasurementSet[]
+  environmentalDrafts              EnvironmentalDraft[]
+  coverUploadAttempts              CoverUploadAttempt[]
+  experimentalIHFRInputSupplements ExperimentalIHFRInputSupplement[]
+  experimentalIHFROperations       IHFRDiagnosisOperation[]          @relation("ExperimentalIHFROperationActor")
+  experimentalIHFRLifecycleEvents  IHFRDiagnosisLifecycleEvent[]     @relation("ExperimentalIHFRLifecycleActor")
+  administrativeActions            AdministrativeAuditEvent[]        @relation("AdministrativeActor")
+  administrativeChanges            AdministrativeAuditEvent[]        @relation("AdministrativeTarget")
+  accountEmailChallenges           AccountEmailChallenge[]
+  accountRequests                  AccountRequest[]
+  accountMail                      MailOutbox[]
+}
+
+enum AccountEmailPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum MailTemplate {
+  EMAIL_VERIFICATION_V1
+  PASSWORD_RESET_V1
+  PASSWORD_CHANGED_V1
+}
+
+enum MailOutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  DEAD
+  EXPIRED
+  CANCELLED
+}
+
+enum MailFailureClass {
+  CONFIGURATION
+  AUTHENTICATION
+  TLS
+  CONNECTION
+  TIMEOUT
+  TEMPORARY
+  PERMANENT
+  PAYLOAD
+  UNKNOWN
+}
+
+model AccountEmailChallenge {
+  id String @id @default(uuid())
+  userId String
+  purpose AccountEmailPurpose
+  emailBindingMac String @db.VarChar(64)
+  proofDigest String @db.VarChar(64)
+  proofKeyId String @db.VarChar(64)
+  expiresAt DateTime @db.Timestamptz(3)
+  attemptCount Int @default(0)
+  maxAttempts Int
+  consumedAt DateTime? @db.Timestamptz(3)
+  invalidatedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  messages MailOutbox[]
+  @@index([expiresAt])
+  @@index([purpose, proofDigest])
+}
+
+model AccountRequest {
+  action String @db.VarChar(32)
+  keyMac String @db.VarChar(64)
+  requestMac String @db.VarChar(64)
+  userId String?
+  challengeId String?
+  credentialVersion Int?
+  createdAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@id([action, keyMac])
+  @@index([expiresAt])
+}
+
+model MailOutbox {
+  id String @id @default(uuid())
+  idempotencyKey String @unique @db.VarChar(128)
+  contentMac String @db.VarChar(64)
+  template MailTemplate
+  encryptedPayload Json?
+  challengeId String?
+  accountUserId String?
+  status MailOutboxStatus @default(PENDING)
+  attempts Int @default(0)
+  maxAttempts Int @default(5)
+  availableAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  claimToken String?
+  leaseUntil DateTime? @db.Timestamptz(3)
+  lastError MailFailureClass?
+  acceptedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  challenge AccountEmailChallenge? @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+  accountUser User? @relation(fields: [accountUserId], references: [id], onDelete: Restrict)
+  @@index([status, availableAt])
+  @@index([leaseUntil])
+  @@index([expiresAt])
+  @@index([challengeId])
+  @@index([accountUserId])
+}
+
+model MailRateLimitBucket {
+  subjectMac String @db.VarChar(64)
+  action String @db.VarChar(64)
+  windowStart DateTime @db.Timestamptz(3)
+  windowEnd DateTime @db.Timestamptz(3)
+  count Int
+  @@id([subjectMac, action, windowStart])
+  @@index([windowEnd])
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  DEVELOPER
+  MODERATOR
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+  BLOCKED
+}
+
+enum AdministrativeAuditAction {
+  ACCOUNT_STATUS_CHANGED
+  GLOBAL_ROLE_CHANGED
+}
+
+model AdministrativeAuditEvent {
+  id             String                    @id @default(uuid())
+  targetUserId   String
+  actorUserId    String
+  action         AdministrativeAuditAction
+  beforeValue    String
+  afterValue     String
+  reason         String                    @db.VarChar(500)
+  targetRevision Int
+  createdAt      DateTime                  @default(now()) @db.Timestamptz(3)
+
+  target User @relation("AdministrativeTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
+  actor  User @relation("AdministrativeActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([targetUserId, createdAt, id])
+  @@index([actorUserId, createdAt, id])
+}
+
+model LaboratoryRoom {
+  id          String   @id @default(uuid())
+  name        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  imageBanner String   @default("")
+  isActive    Boolean  @default(true)
+  accessCode  String   @unique
+
+  researchersLinked          ResearchersLinked[]
+  collectionAreas            CollectionArea[]
+  collectionData             CollectionData[]
+  experimentalIHFROperations IHFRDiagnosisOperation[]
+}
+
+enum LaboratoryMembershipRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model ResearchersLinked {
+  id               String                   @unique @default(uuid())
+  role             LaboratoryMembershipRole @default(MEMBER)
+  userId           String
+  laboratoryRoomId String
+
+  user           User           @relation(fields: [userId], references: [id])
+  laboratoryRoom LaboratoryRoom @relation(fields: [laboratoryRoomId], references: [id])
+
+  @@id([userId, laboratoryRoomId])
+  @@index([laboratoryRoomId, role])
+}
+
+model CollectionArea {
+  id               String   @id @default(uuid())
+  name             String
+  image            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  isActive         Boolean  @default(true)
+  userId           String
+  laboratoryRoomId String
+  latitude         Decimal  @db.Decimal(8, 6)
+  longitude        Decimal  @db.Decimal(9, 6)
+  municipality     String?
+  state            String?
+  cep              String?
+  landType         String?
+  description      String?  @map("descriptionLandType")
+
+  user           User           @relation(fields: [userId], references: [id])
+  laboratoryRoom LaboratoryRoom @relation(fields: [laboratoryRoomId], references: [id])
+
+  collectionData             CollectionData[]
+  experimentalIHFROperations IHFRDiagnosisOperation[]
+
+  cover                     AreaCover?
+  coverUploadAttempts       CoverUploadAttempt[]
+
+  @@unique([id, laboratoryRoomId])
+  @@index([laboratoryRoomId, createdAt])
+}
+
+enum LandType {
+  FOREST
+  AGROFORESTRY
+  CROPLAND
+  PASTURE
+  DEGRADED_PASTURE
+  BARE_SOIL
+  URBAN
+  OTHERS
+}
+
+model CollectionData {
+  id               String    @id @default(uuid())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  collectionAreaId String
+  laboratoryRoomId String
+  userId           String
+  observations     String?
+  occurredAt       DateTime? @db.Timestamptz(3)
+  occurrenceOffset String?   @db.VarChar(6)
+  confirmedAt      DateTime? @db.Timestamptz(3)
+  confirmationKey  String?
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  laboratoryRoom LaboratoryRoom @relation(fields: [laboratoryRoomId], references: [id], onDelete: Restrict)
+  collectionArea CollectionArea @relation(fields: [collectionAreaId, laboratoryRoomId], references: [id, laboratoryRoomId], onDelete: Restrict)
+
+  waterData                        WaterData[]
+  soilData                         SoilData[]
+  vegetationData                   VegetationData[]
+  terrainData                      TerrainData[]
+  diagnoses                        IHFRDiagnosis[]
+  environmentalMeasurementSet      EnvironmentalMeasurementSet?
+  environmentalDrafts              EnvironmentalDraft[]
+  experimentalIHFRInputSupplements ExperimentalIHFRInputSupplement[]
+  experimentalIHFRDiagnoses        ExperimentalIHFRDiagnosis[]
+  currentExperimentalIHFRDiagnosis CurrentExperimentalIHFRDiagnosis?
+  experimentalIHFROperations       IHFRDiagnosisOperation[]
+  experimentalIHFRLifecycleEvents  IHFRDiagnosisLifecycleEvent[]
+
+  @@unique([userId, confirmationKey])
+  @@index([collectionAreaId, laboratoryRoomId])
+}
+
+model EnvironmentalDraft {
+  id String @id @default(uuid())
+  userId String
+  collectionDataId String
+  formVersion String @db.VarChar(64)
+  fields Json @db.JsonB
+  revision Int @default(1)
+  lastSaveKey String @db.VarChar(36)
+  lastSaveHash String @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  collectionData CollectionData @relation(fields: [collectionDataId], references: [id], onDelete: Restrict)
+  @@unique([userId, collectionDataId])
+  @@index([collectionDataId])
+}
+
+model AreaCover {
+  areaId String @id
+  revision Int @default(0)
+  assetId String?
+  publicId String?
+  version Int?
+  format String?
+  bytes Int?
+  width Int?
+  height Int?
+  attemptId String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  area CollectionArea @relation(fields:[areaId], references:[id], onDelete:Restrict)
+  attempt CoverUploadAttempt? @relation(fields:[attemptId], references:[id], onDelete:Restrict)
+}
+model CoverUploadAttempt {
+  id String @id
+  areaId String
+  userId String?
+  key String @db.VarChar(36)
+  expectedRevision Int
+  stagingPublicId String @unique
+  finalPublicId String @unique
+  presetHash String @db.VarChar(64)
+  issuedAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  state String @default("ISSUED") @db.VarChar(16)
+  leaseId String?
+  leaseUntil DateTime? @db.Timestamptz(3)
+  finalAssetId String?
+  resultRevision Int?
+  area CollectionArea @relation(fields:[areaId], references:[id], onDelete:Restrict)
+  user User? @relation(fields:[userId], references:[id], onDelete:SetNull)
+  covers AreaCover[]
+  cleanupJobs CoverCleanupJob[]
+  @@unique([userId,key])
+  @@index([userId,issuedAt])
+}
+model CoverCleanupJob {
+  id String @id
+  attemptId String
+  publicId String
+  resourceType String @db.VarChar(8)
+  kind String @db.VarChar(8)
+  assetId String?
+  notBefore DateTime @db.Timestamptz(3)
+  nextAttemptAt DateTime @db.Timestamptz(3)
+  state String @default("PENDING") @db.VarChar(16)
+  leaseId String?
+  leaseUntil DateTime? @db.Timestamptz(3)
+  tries Int @default(0)
+  lastError String? @db.VarChar(32)
+  attempt CoverUploadAttempt @relation(fields:[attemptId], references:[id], onDelete:Restrict)
+  @@unique([publicId,resourceType])
+  @@index([nextAttemptAt,state])
+}
+
+model IHFRDiagnosis {
+  id               String            @id @default(uuid())
+  collectionDataId String
+  ihfrScore        Float
+  ihfrClass        IHFRClass
+  waterScore       Float
+  soilScore        Float
+  vegetationScore  Float
+  territoryScore   Float
+  dataQuality      LevelBasicDefault
+  algorithmVersion String            @default("1.0.0")
+  explanationAI    String?
+
+  collectionData CollectionData @relation(fields: [collectionDataId], references: [id])
+}
+
+enum IHFRClass {
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+model WaterData {
+  id               String @id @default(uuid())
+  collectionDataId String @unique
+
+  waterSourceType   WaterSourceType
+  hasSpring         Boolean
+  wellDepth_m       Float?
+  waterAvailability WaterAvailability
+  salinityIndicator SalinityIndicator?
+
+  collectionData CollectionData @relation(fields: [collectionDataId], references: [id])
+}
+
+model SoilData {
+  id               String @id @default(uuid())
+  collectionDataId String @unique
+
+  soilTexture           SoilTexture
+  infiltrationRate_mm_h Float
+  compactionLevel       LevelBasicDefault
+  erosionSigns          ErosionSigns
+  soilExposedPercent    Float?
+
+  collectionData CollectionData @relation(fields: [collectionDataId], references: [id])
+}
+
+model VegetationData {
+  id               String @id @default(uuid())
+  collectionDataId String @unique
+
+  vegetationCoverPercent Float
+  fragmentationLevel     LevelBasicDefault
+  hasRiparian_app        Boolean?
+  landscapeDegradation   LevelBasicDefault
+
+  collectionData CollectionData @relation(fields: [collectionDataId], references: [id])
+}
+
+model TerrainData {
+  id               String @id @default(uuid())
+  collectionDataId String @unique
+
+  drainage_density Float?
+  elevation_m      Float?
+  slopePercent     Float?
+
+  collectionData CollectionData @relation(fields: [collectionDataId], references: [id])
+}
+
+// FALTA O ENTIDADE DE ALERTAS
+
+// ENUMS
+enum LevelBasicDefault {
+  LOW
+  MODERATE
+  HIGH
+}
+
+enum WaterSourceType {
+  RIVER_STREAM
+  SPRING
+  SHALLOW_WELL
+  TUBULA_WELL
+  CISTERN
+  OTHER
+}
+
+enum WaterAvailability {
+  PERMANENT
+  SEASONAL
+  SCARCE
+}
+
+enum SalinityIndicator {
+  NONE
+  SUSPERCTED
+  CONFIRMED
+}
+
+enum SoilTexture {
+  SANDY
+  MEDIUM
+  CLAYEY
+}
+
+enum ErosionSigns {
+  NONE
+  LAMINAR
+  RILLS_GUILLIES
+}
+
+model EnvironmentalMeasurementSet {
+  id                               String                            @id @default(uuid())
+  collectionDataId                 String                            @unique
+  userId                           String
+  measurementContractVersion       String
+  payload                          Json
+  payloadHash                      String
+  confirmationKey                  String
+  confirmedAt                      DateTime                          @db.Timestamptz(3)
+  createdAt                        DateTime                          @default(now()) @db.Timestamptz(3)
+  collectionData                   CollectionData                    @relation(fields: [collectionDataId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user                             User                              @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  experimentalIHFRInputSupplements ExperimentalIHFRInputSupplement[]
+  experimentalIHFRDiagnoses        ExperimentalIHFRDiagnosis[]
+
+  @@unique([userId, confirmationKey])
+  @@index([measurementContractVersion])
+}
+
+enum ExperimentalIHFRLandUseType {
+  FOREST
+  AGROFORESTRY
+  CROPLAND
+  PASTURE
+  DEGRADED_PASTURE
+  BARE_SOIL
+  URBAN
+}
+
+enum IHFRDiagnosisOperationType {
+  CREATE_OR_REPLACE
+  REVOKE
+}
+
+enum IHFRDiagnosisOperationOutcome {
+  SUCCEEDED
+  INSUFFICIENT_DATA
+  INCOMPATIBLE_VERSION
+}
+
+enum IHFRDiagnosisLifecycleEventType {
+  CREATED_CURRENT
+  SUPERSEDED
+  REVOKED
+}
+
+model ExperimentalIHFRInputSupplement {
+  id                            String                      @id @default(uuid())
+  collectionDataId              String
+  environmentalMeasurementSetId String
+  createdByUserId               String
+  inputContractVersion          String
+  landUseType                   ExperimentalIHFRLandUseType
+  provenance                    Json
+  payloadHash                   String
+  confirmedAt                   DateTime                    @db.Timestamptz(3)
+  createdAt                     DateTime                    @default(now()) @db.Timestamptz(3)
+
+  collectionData              CollectionData              @relation(fields: [collectionDataId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  environmentalMeasurementSet EnvironmentalMeasurementSet @relation(fields: [environmentalMeasurementSetId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "ExperimentalIHFRInput_measurement_fkey")
+  createdByUser               User                        @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  diagnoses                   ExperimentalIHFRDiagnosis[]
+
+  @@unique([collectionDataId, payloadHash], map: "ExperimentalIHFRInput_collection_payload_key")
+  @@index([environmentalMeasurementSetId], map: "ExperimentalIHFRInput_measurement_idx")
+  @@index([createdByUserId])
+}
+
+model ExperimentalIHFRDiagnosis {
+  id                            String            @id @default(uuid())
+  collectionDataId              String
+  environmentalMeasurementSetId String
+  inputSupplementId             String
+  rawScore                      Float
+  displayScore                  Decimal           @db.Decimal(3, 2)
+  ihfrClass                     IHFRClass
+  dataQuality                   LevelBasicDefault
+  componentScores               Json
+  decomposition                 Json
+  drivers                       Json
+  explanation                   String
+  measurementContractVersion    String
+  inputContractVersion          String
+  mathContractVersion           String
+  algorithmVersion              String
+  contractHash                  String
+  calculatedAt                  DateTime          @db.Timestamptz(3)
+  scientificState               String
+  createdAt                     DateTime          @default(now()) @db.Timestamptz(3)
+
+  collectionData              CollectionData                    @relation(fields: [collectionDataId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  environmentalMeasurementSet EnvironmentalMeasurementSet       @relation(fields: [environmentalMeasurementSetId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  inputSupplement             ExperimentalIHFRInputSupplement   @relation(fields: [inputSupplementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  currentPointer              CurrentExperimentalIHFRDiagnosis? @relation("CurrentExperimentalIHFRDiagnosisPointer")
+  operations                  IHFRDiagnosisOperation[]          @relation("ExperimentalIHFROperationDiagnosis")
+  lifecycleEvents             IHFRDiagnosisLifecycleEvent[]     @relation("ExperimentalIHFRLifecycleDiagnosis")
+  replacementEvents           IHFRDiagnosisLifecycleEvent[]     @relation("ExperimentalIHFRLifecycleReplacement")
+
+  @@index([collectionDataId, calculatedAt])
+  @@index([environmentalMeasurementSetId])
+  @@index([inputSupplementId])
+  @@index([mathContractVersion, contractHash])
+}
+
+model CurrentExperimentalIHFRDiagnosis {
+  collectionDataId String   @id
+  diagnosisId      String   @unique
+  validFrom        DateTime @db.Timestamptz(3)
+  operationId      String   @unique
+
+  collectionData CollectionData            @relation(fields: [collectionDataId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  diagnosis      ExperimentalIHFRDiagnosis @relation("CurrentExperimentalIHFRDiagnosisPointer", fields: [diagnosisId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  operation      IHFRDiagnosisOperation    @relation(fields: [operationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+}
+
+model IHFRDiagnosisOperation {
+  id               String                        @id @default(uuid())
+  laboratoryRoomId String
+  collectionAreaId String
+  collectionDataId String
+  actorUserId      String
+  idempotencyKey   String
+  requestHash      String
+  operationType    IHFRDiagnosisOperationType
+  outcome          IHFRDiagnosisOperationOutcome
+  diagnosisId      String?
+  responseSnapshot Json
+  createdAt        DateTime                      @default(now()) @db.Timestamptz(3)
+  completedAt      DateTime                      @db.Timestamptz(3)
+
+  laboratoryRoom  LaboratoryRoom                    @relation(fields: [laboratoryRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  collectionArea  CollectionArea                    @relation(fields: [collectionAreaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  collectionData  CollectionData                    @relation(fields: [collectionDataId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorUser       User                              @relation("ExperimentalIHFROperationActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  diagnosis       ExperimentalIHFRDiagnosis?        @relation("ExperimentalIHFROperationDiagnosis", fields: [diagnosisId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  currentPointer  CurrentExperimentalIHFRDiagnosis?
+  lifecycleEvents IHFRDiagnosisLifecycleEvent[]
+
+  @@unique([actorUserId, idempotencyKey])
+  @@index([laboratoryRoomId, collectionAreaId, collectionDataId], map: "IHFRDiagnosisOperation_context_idx")
+  @@index([diagnosisId])
+}
+
+model IHFRDiagnosisLifecycleEvent {
+  id                     String                          @id @default(uuid())
+  collectionDataId       String
+  diagnosisId            String
+  eventType              IHFRDiagnosisLifecycleEventType
+  replacementDiagnosisId String?
+  actorUserId            String
+  operationId            String
+  reason                 String?
+  occurredAt             DateTime                        @db.Timestamptz(3)
+  evidence               Json
+
+  collectionData       CollectionData             @relation(fields: [collectionDataId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  diagnosis            ExperimentalIHFRDiagnosis  @relation("ExperimentalIHFRLifecycleDiagnosis", fields: [diagnosisId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  replacementDiagnosis ExperimentalIHFRDiagnosis? @relation("ExperimentalIHFRLifecycleReplacement", fields: [replacementDiagnosisId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorUser            User                       @relation("ExperimentalIHFRLifecycleActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  operation            IHFRDiagnosisOperation     @relation(fields: [operationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([collectionDataId, occurredAt])
+  @@index([diagnosisId, occurredAt])
+  @@index([operationId])
+}
