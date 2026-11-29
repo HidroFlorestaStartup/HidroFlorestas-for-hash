@@ -1,0 +1,13 @@
+Arquivo: hidroflorestas-registro.zip
+Algoritmo: SHA-512
+Resumo digital (SHA-512): 88f5862d34f30803cd3d501b773a7e1b54b5d55443db36caf00cb67d392bfb554b75aa8c14ecaef3f6212532038fde96ae56967e757471bccc4ef67bcf28034f
+Tamanho (bytes): 83756075
+Repositorio: https://github.com/HidroFlorestaStartup/HidroFlorestas-for-hash
+Branch de origem: main
+Commit do conteudo: a1b8d44a6a1af9efd263735a74755877f5da1f8a
+Arvore Git do conteudo: 8086acfadb9de2bb1054405dc768befb3ad310be
+Arquivos versionados incluidos: 3456
+Gerado em: 2026-11-29T20:06:22-03:00 (America/Fortaleza)
+Composicao: todos os arquivos versionados do commit identificado, sob hidroflorestas-registro/.
+Exclusoes: diretorio .git/ e diretorio artefatos/; o ZIP nao contem a si proprio nem este recibo.
+Preservacao: guardar este arquivo ZIP exato, sem recomprimir ou alterar seu conteudo.
